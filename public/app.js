@@ -1,0 +1,603 @@
+(() => {
+  const state = {
+    items: [],
+    loading: true,
+    error: null,
+    query: '',
+    filter: 'all',
+    sort: 'featured',
+    activeModalId: null,
+    lastFocusEl: null,
+  };
+
+  const els = {
+    searchForm: document.getElementById('search-form'),
+    searchInput: document.getElementById('search-input'),
+    searchClear: document.getElementById('search-clear'),
+    filterTabs: Array.from(document.querySelectorAll('.filter-tab')),
+    sortSelect: document.getElementById('sort-select'),
+    themeToggle: document.getElementById('theme-toggle'),
+    themeLabel: document.getElementById('theme-label'),
+    mobileMenuOpen: document.getElementById('mobile-menu-open'),
+    mobileMenuClose: document.getElementById('mobile-menu-close'),
+    mobileDrawer: document.getElementById('mobile-drawer'),
+    mobileDrawerBackdrop: document.getElementById('mobile-drawer-backdrop'),
+
+    gamesLoading: document.getElementById('games-loading'),
+    gamesError: document.getElementById('games-error'),
+    gamesErrorMsg: document.getElementById('games-error-msg'),
+    gamesEmpty: document.getElementById('games-empty'),
+    gamesEmptyMsg: document.getElementById('games-empty-msg'),
+    gamesEmptyReset: document.getElementById('games-empty-reset'),
+    gamesGrid: document.getElementById('games-grid'),
+
+    appsLoading: document.getElementById('apps-loading'),
+    appsError: document.getElementById('apps-error'),
+    appsErrorMsg: document.getElementById('apps-error-msg'),
+    appsEmpty: document.getElementById('apps-empty'),
+    appsGrid: document.getElementById('apps-grid'),
+    catalogCountText: document.getElementById('catalog-count-text'),
+
+    detailModal: document.getElementById('detail-modal'),
+    detailTitle: document.getElementById('detail-title'),
+    detailBody: document.getElementById('detail-body'),
+
+    playerModal: document.getElementById('player-modal'),
+    playerDialog: document.getElementById('player-dialog'),
+    playerTitle: document.getElementById('player-title'),
+    playerDev: document.getElementById('player-dev'),
+    playerStage: document.getElementById('player-stage'),
+    gameIframe: document.getElementById('game-iframe'),
+    playerControlsText: document.getElementById('player-controls-text'),
+    playerReload: document.getElementById('player-reload'),
+    playerTheater: document.getElementById('player-theater'),
+    playerFullscreen: document.getElementById('player-fullscreen'),
+    playerNewtab: document.getElementById('player-newtab'),
+
+    heroDetailFeatured: document.getElementById('hero-detail-featured'),
+  };
+
+  function escapeHtml(str) {
+    return String(str ?? '')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
+  }
+
+  function statusClass(status) {
+    if (status === 'Main di Browser') return 'status-playable';
+    if (status === 'Siap Unduh') return 'status-ready';
+    if (status === 'Buka Web' || status === 'Kunjungi Game') return 'status-web';
+    return 'status-dev';
+  }
+
+  function syncThemeUI() {
+    const theme = document.documentElement.getAttribute('data-theme') === 'dark' ? 'dark' : 'light';
+    els.themeToggle.setAttribute('aria-pressed', String(theme === 'dark'));
+    els.themeLabel.textContent = theme === 'dark' ? 'Terang' : 'Gelap';
+  }
+
+  function toggleTheme() {
+    const current = document.documentElement.getAttribute('data-theme') === 'dark' ? 'dark' : 'light';
+    const next = current === 'dark' ? 'light' : 'dark';
+    document.documentElement.setAttribute('data-theme', next);
+    try {
+      localStorage.setItem('semesta-store-theme', next);
+    } catch {}
+    syncThemeUI();
+  }
+
+  function openMobileDrawer() {
+    state.lastFocusEl = document.activeElement;
+    els.mobileDrawer.hidden = false;
+    els.mobileMenuOpen.setAttribute('aria-expanded', 'true');
+    els.mobileMenuClose.focus();
+  }
+
+  function closeMobileDrawer() {
+    if (els.mobileDrawer.hidden) return;
+    els.mobileDrawer.hidden = true;
+    els.mobileMenuOpen.setAttribute('aria-expanded', 'false');
+    if (state.lastFocusEl && typeof state.lastFocusEl.focus === 'function') {
+      state.lastFocusEl.focus();
+    }
+  }
+
+  function openModal(modalEl, focusSelector) {
+    state.lastFocusEl = document.activeElement;
+    state.activeModalId = modalEl.id;
+    modalEl.hidden = false;
+    document.body.style.overflow = 'hidden';
+    const target = focusSelector ? modalEl.querySelector(focusSelector) : modalEl.querySelector('button, input, a');
+    if (target) target.focus();
+  }
+
+  function closeModal(modalId) {
+    const modalEl = document.getElementById(modalId);
+    if (!modalEl || modalEl.hidden) return;
+    modalEl.hidden = true;
+    document.body.style.overflow = '';
+    if (modalId === 'player-modal') {
+      els.gameIframe.src = 'about:blank';
+      els.playerDialog.classList.remove('is-theater');
+      els.playerTheater.setAttribute('aria-pressed', 'false');
+    }
+    if (state.activeModalId === modalId) {
+      state.activeModalId = null;
+    }
+    if (state.lastFocusEl && typeof state.lastFocusEl.focus === 'function') {
+      state.lastFocusEl.focus();
+    }
+  }
+
+  function matchesQuery(item, q) {
+    if (!q) return true;
+    const haystack = [
+      item.name,
+      item.developer,
+      item.category,
+      item.summary,
+      item.description,
+      ...(item.platforms || []),
+    ]
+      .join(' ')
+      .toLowerCase();
+    return haystack.includes(q);
+  }
+
+  function matchesPlatformFilter(item, filter) {
+    if (filter === 'all') return true;
+    if (filter === 'browser-game') return item.kind === 'browser-game';
+    const joined = (item.platforms || []).join(' ').toLowerCase();
+    if (filter === 'android') return joined.includes('android');
+    if (filter === 'windows') return joined.includes('windows');
+    if (filter === 'linux') return joined.includes('linux');
+    if (filter === 'web') return joined.includes('web');
+    return true;
+  }
+
+  function sortItems(items, mode) {
+    const copy = [...items];
+    if (mode === 'name') {
+      copy.sort((a, b) => a.name.localeCompare(b.name, 'id'));
+    } else if (mode === 'size') {
+      copy.sort((a, b) => (b.sizeBytes || 0) - (a.sizeBytes || 0));
+    } else if (mode === 'ready') {
+      copy.sort((a, b) => {
+        const score = (x) => ((x.downloads && x.downloads.length > 0) ? 3 : x.playUrl ? 2 : x.externalUrl ? 1 : 0);
+        return score(b) - score(a);
+      });
+    }
+    return copy;
+  }
+
+  function renderIcon(item) {
+    if (item.iconUrl) {
+      return `<img src="${escapeHtml(item.iconUrl)}" alt="Ikon ${escapeHtml(item.name)}" width="60" height="60" loading="lazy">`;
+    }
+    return `<span class="app-monogram" style="background-color:${escapeHtml(item.monogramHue)}" aria-hidden="true">${escapeHtml(item.monogram)}</span>`;
+  }
+
+  function renderGameCard(item) {
+    const coverHtml = item.coverUrl
+      ? `<img src="${escapeHtml(item.coverUrl)}" alt="Sampul game ${escapeHtml(item.name)}" width="480" height="270" loading="lazy">`
+      : `<div class="game-cover-placeholder" style="background-color:${escapeHtml(item.monogramHue)}" aria-hidden="true">${escapeHtml(item.monogram)}</div>`;
+
+    const deleteBtn = item.isUserUpload
+      ? `<button type="button" class="btn btn-danger btn-sm" data-delete-game="${escapeHtml(item.id)}">Hapus</button>`
+      : '';
+
+    const primaryGameAction = item.playUrl
+      ? `<button type="button" class="btn btn-primary btn-sm" data-play-id="${escapeHtml(item.id)}">Mainkan di Browser</button>`
+      : item.externalUrl
+        ? `<a class="btn btn-primary btn-sm" href="${escapeHtml(item.externalUrl)}" target="_blank" rel="noopener noreferrer">Kunjungi Game</a>`
+        : '';
+
+    return `
+      <article class="game-card">
+        <div class="game-cover">
+          ${coverHtml}
+          <span class="status-tag ${statusClass(item.status)}">${escapeHtml(item.status)}</span>
+        </div>
+        <div class="game-card-body">
+          <div class="game-card-head">
+            <h3 class="game-card-title">${escapeHtml(item.name)}</h3>
+            <span class="game-card-cat">${escapeHtml(item.category)}</span>
+          </div>
+          <p class="game-card-summary">${escapeHtml(item.summary)}</p>
+          <div class="game-card-actions">
+            ${primaryGameAction}
+            <button type="button" class="btn btn-ghost btn-sm" data-detail-id="${escapeHtml(item.id)}">Detail</button>
+            ${deleteBtn}
+          </div>
+        </div>
+      </article>
+    `;
+  }
+
+  function renderAppCard(item) {
+    const metaParts = [item.category, `v${item.version}`];
+    if (item.sizeLabel) metaParts.push(item.sizeLabel);
+
+    const downloads = Array.isArray(item.downloads) ? item.downloads : [];
+    let primaryAction = '';
+    if (downloads.length > 1) {
+      primaryAction = `<button type="button" class="btn btn-primary btn-sm" data-detail-id="${escapeHtml(item.id)}">Pilih Unduhan (${downloads.length})</button>`;
+    } else if (downloads.length === 1) {
+      const dl = downloads[0];
+      const extAttrs = dl.external ? 'target="_blank" rel="noopener noreferrer"' : `download="${escapeHtml(dl.filename || '')}"`;
+      primaryAction = `<a class="btn btn-primary btn-sm" href="${escapeHtml(dl.url)}" ${extAttrs}>Unduh</a>`;
+    } else if (item.externalUrl) {
+      primaryAction = `<a class="btn btn-primary btn-sm" href="${escapeHtml(item.externalUrl)}" target="_blank" rel="noopener noreferrer">Buka Web</a>`;
+    } else {
+      primaryAction = `<button type="button" class="btn btn-secondary btn-sm" data-detail-id="${escapeHtml(item.id)}">Info Proyek</button>`;
+    }
+
+    const secondaryAction =
+      downloads.length === 1 || (downloads.length === 0 && item.externalUrl)
+        ? `<button type="button" class="btn btn-ghost btn-sm" data-detail-id="${escapeHtml(item.id)}">Detail</button>`
+        : '';
+
+    const platformsHtml = (item.platforms || [])
+      .map((p) => `<span class="platform-chip">${escapeHtml(p)}</span>`)
+      .join('');
+
+    return `
+      <article class="app-card">
+        <button type="button" class="app-tile-trigger" data-detail-id="${escapeHtml(item.id)}" aria-label="Buka detail ${escapeHtml(item.name)}">
+          <span class="app-icon">${renderIcon(item)}</span>
+          <span class="app-tile-name">${escapeHtml(item.name)}</span>
+        </button>
+        <div class="app-card-top">
+          <div class="app-icon">${renderIcon(item)}</div>
+          <div class="app-ident">
+            <div class="app-title-row">
+              <h3 class="app-name">${escapeHtml(item.name)}</h3>
+              <span class="status-tag ${statusClass(item.status)}">${escapeHtml(item.status)}</span>
+            </div>
+            <div class="app-meta">${escapeHtml(metaParts.join(' · '))}</div>
+          </div>
+        </div>
+        <p class="app-summary">${escapeHtml(item.summary)}</p>
+        <div class="app-card-foot">
+          <div class="platform-list">${platformsHtml}</div>
+          <div class="app-actions">
+            ${secondaryAction}
+            ${primaryAction}
+          </div>
+        </div>
+      </article>
+    `;
+  }
+
+  function render() {
+    els.gamesLoading.hidden = !state.loading;
+    els.appsLoading.hidden = !state.loading;
+
+    if (state.loading) {
+      els.gamesError.hidden = true;
+      els.appsError.hidden = true;
+      els.gamesEmpty.hidden = true;
+      els.appsEmpty.hidden = true;
+      els.gamesGrid.hidden = true;
+      els.appsGrid.hidden = true;
+      return;
+    }
+
+    if (state.error) {
+      els.gamesError.hidden = false;
+      els.appsError.hidden = false;
+      els.gamesErrorMsg.textContent = state.error;
+      els.appsErrorMsg.textContent = state.error;
+      els.gamesEmpty.hidden = true;
+      els.appsEmpty.hidden = true;
+      els.gamesGrid.hidden = true;
+      els.appsGrid.hidden = true;
+      els.catalogCountText.textContent = 'Gagal memuat katalog dari server lokal.';
+      return;
+    }
+
+    els.gamesError.hidden = true;
+    els.appsError.hidden = true;
+
+    const q = state.query.trim().toLowerCase();
+    const filteredAll = state.items.filter((item) => matchesQuery(item, q) && matchesPlatformFilter(item, state.filter));
+    const browserGames = filteredAll.filter((item) => item.kind === 'browser-game');
+    const apps = sortItems(
+      filteredAll.filter((item) => item.kind !== 'browser-game'),
+      state.sort
+    );
+
+    const readyDownloadCount = state.items.filter((i) => Array.isArray(i.downloads) && i.downloads.length > 0).length;
+    els.catalogCountText.textContent = `${state.items.length} proyek terdaftar di Semesta Project (${readyDownloadCount} aplikasi siap unduh).`;
+
+    const totalBrowserGames = state.items.filter((item) => item.kind === 'browser-game').length;
+    if (browserGames.length === 0) {
+      els.gamesEmpty.hidden = false;
+      els.gamesGrid.hidden = true;
+      els.gamesGrid.innerHTML = '';
+      if (totalBrowserGames === 0) {
+        els.gamesEmptyMsg.textContent =
+          'Belum ada game browser yang dipublikasikan. Game HTML5 Semesta Project akan muncul di sini saat tersedia.';
+        els.gamesEmptyReset.hidden = true;
+      } else {
+        els.gamesEmptyMsg.textContent =
+          'Tidak ada game browser yang cocok dengan pencarian atau filter saat ini.';
+        els.gamesEmptyReset.hidden = false;
+      }
+    } else {
+      els.gamesEmpty.hidden = true;
+      els.gamesGrid.hidden = false;
+      els.gamesGrid.innerHTML = browserGames.map(renderGameCard).join('');
+    }
+
+    if (apps.length === 0) {
+      els.appsEmpty.hidden = false;
+      els.appsGrid.hidden = true;
+      els.appsGrid.innerHTML = '';
+    } else {
+      els.appsEmpty.hidden = true;
+      els.appsGrid.hidden = false;
+      els.appsGrid.innerHTML = apps.map(renderAppCard).join('');
+    }
+  }
+
+  function openDetail(id) {
+    const item = state.items.find((x) => x.id === id);
+    if (!item) return;
+
+    els.detailTitle.textContent = item.name;
+
+    const actions = [];
+    if (item.playUrl) {
+      actions.push(`<button type="button" class="btn btn-primary" data-play-from-detail="${escapeHtml(item.id)}">Mainkan di Browser</button>`);
+    }
+    const downloads = Array.isArray(item.downloads) ? item.downloads : [];
+    downloads.forEach((dl, idx) => {
+      const btnClass = idx === 0 && !item.playUrl ? 'btn-primary' : 'btn-secondary';
+      const sizeText = dl.sizeLabel ? ` (${dl.sizeLabel})` : '';
+      const extAttrs = dl.external ? 'target="_blank" rel="noopener noreferrer"' : `download="${escapeHtml(dl.filename || '')}"`;
+      actions.push(`<a class="btn ${btnClass}" href="${escapeHtml(dl.url)}" ${extAttrs}>Unduh ${escapeHtml(dl.label)}${escapeHtml(sizeText)}</a>`);
+    });
+    if (item.externalUrl) {
+      const webClass = downloads.length === 0 && !item.playUrl ? 'btn-primary' : 'btn-ghost';
+      actions.push(`<a class="btn ${webClass}" href="${escapeHtml(item.externalUrl)}" target="_blank" rel="noopener noreferrer">Buka Web</a>`);
+    }
+    if (item.repoUrl) {
+      actions.push(`<a class="btn btn-ghost" href="${escapeHtml(item.repoUrl)}" target="_blank" rel="noopener noreferrer">GitHub</a>`);
+    }
+    if (item.isUserUpload) {
+      actions.push(`<button type="button" class="btn btn-danger" data-delete-game="${escapeHtml(item.id)}">Hapus Game Ini</button>`);
+    }
+
+    const noteText = item.installNotes || item.controls || null;
+    const noteHtml = noteText ? `<div class="detail-note">${escapeHtml(noteText)}</div>` : '';
+
+    els.detailBody.innerHTML = `
+      <div class="detail-hero">
+        <div class="app-icon">${renderIcon(item)}</div>
+        <div>
+          <span class="status-tag ${statusClass(item.status)}">${escapeHtml(item.status)}</span>
+          <p style="margin:6px 0 0;color:var(--ink-muted);font-size:14px;">${escapeHtml(item.developer)} · ${escapeHtml(item.category)}</p>
+        </div>
+      </div>
+      <p style="margin:0;">${escapeHtml(item.description)}</p>
+      <dl class="detail-meta-grid">
+        <div class="detail-meta-item">
+          <dt>Platform</dt>
+          <dd>${escapeHtml((item.platforms || []).join(', '))}</dd>
+        </div>
+        <div class="detail-meta-item">
+          <dt>Versi</dt>
+          <dd>${escapeHtml(item.version)}</dd>
+        </div>
+        <div class="detail-meta-item">
+          <dt>Ukuran Berkas</dt>
+          <dd>${escapeHtml(item.sizeLabel || 'Tidak ada berkas unduhan')}</dd>
+        </div>
+        <div class="detail-meta-item">
+          <dt>Sumber Proyek</dt>
+          <dd>${escapeHtml(item.sourceFolder || (item.isUserUpload ? 'Unggahan Semesta Store' : 'Semesta Project'))}</dd>
+        </div>
+      </dl>
+      ${noteHtml}
+      <div class="detail-actions">
+        ${actions.join('')}
+        <button type="button" class="btn btn-ghost" data-close-modal="detail-modal">Tutup</button>
+      </div>
+    `;
+
+    openModal(els.detailModal, '[data-close-modal="detail-modal"]');
+  }
+
+  function openPlayer(id) {
+    const item = state.items.find((x) => x.id === id && x.playUrl);
+    if (!item) return;
+
+    els.playerTitle.textContent = item.name;
+    els.playerDev.textContent = `oleh ${item.developer}`;
+    els.playerControlsText.textContent = item.controls || 'Gunakan mouse, sentuhan, atau keyboard untuk bermain.';
+    els.playerNewtab.href = item.playUrl;
+    els.gameIframe.title = `Game browser ${item.name}`;
+    els.gameIframe.src = item.playUrl;
+
+    openModal(els.playerModal, '#player-reload');
+  }
+
+  async function deleteUploadedGame(id) {
+    const item = state.items.find((x) => x.id === id);
+    if (!item || !item.isUserUpload) return;
+    try {
+      const res = await fetch(`/api/games/${encodeURIComponent(id)}`, { method: 'DELETE' });
+      if (!res.ok) {
+        const body = await res.json().catch(() => ({}));
+        throw new Error(body.error || 'Gagal menghapus game.');
+      }
+      closeModal('detail-modal');
+      await fetchCatalog();
+    } catch (err) {
+      state.error = err.message;
+      render();
+    }
+  }
+
+  async function fetchCatalog() {
+    state.loading = true;
+    state.error = null;
+    render();
+    try {
+      const res = await fetch('/api/catalog', { cache: 'no-store' });
+      if (!res.ok) {
+        throw new Error(`Server merespons dengan status ${res.status}.`);
+      }
+      const data = await res.json();
+      state.items = Array.isArray(data.items) ? data.items : [];
+      state.loading = false;
+      render();
+    } catch (err) {
+      state.loading = false;
+      state.error = err.message || 'Gagal memuat katalog aplikasi.';
+      render();
+    }
+  }
+
+  function setFilter(nextFilter) {
+    state.filter = nextFilter;
+    els.filterTabs.forEach((btn) => {
+      const active = btn.dataset.filter === nextFilter;
+      btn.classList.toggle('is-active', active);
+      btn.setAttribute('aria-pressed', String(active));
+    });
+    render();
+  }
+
+  function resetFilters() {
+    state.query = '';
+    els.searchInput.value = '';
+    els.searchClear.hidden = true;
+    setFilter('all');
+  }
+
+  // Event bindings
+  els.themeToggle.addEventListener('click', toggleTheme);
+  els.mobileMenuOpen.addEventListener('click', openMobileDrawer);
+  els.mobileMenuClose.addEventListener('click', closeMobileDrawer);
+  els.mobileDrawerBackdrop.addEventListener('click', closeMobileDrawer);
+
+  document.querySelectorAll('[data-close-drawer]').forEach((el) => {
+    el.addEventListener('click', closeMobileDrawer);
+  });
+
+  els.searchForm.addEventListener('submit', (e) => {
+    e.preventDefault();
+    state.query = els.searchInput.value;
+    render();
+  });
+
+  els.searchInput.addEventListener('input', () => {
+    state.query = els.searchInput.value;
+    els.searchClear.hidden = state.query.length === 0;
+    render();
+  });
+
+  els.searchClear.addEventListener('click', () => {
+    state.query = '';
+    els.searchInput.value = '';
+    els.searchClear.hidden = true;
+    els.searchInput.focus();
+    render();
+  });
+
+  els.filterTabs.forEach((btn) => {
+    btn.addEventListener('click', () => setFilter(btn.dataset.filter || 'all'));
+  });
+
+  els.sortSelect.addEventListener('change', () => {
+    state.sort = els.sortSelect.value;
+    render();
+  });
+
+  document.querySelectorAll('[data-retry-catalog]').forEach((btn) => {
+    btn.addEventListener('click', fetchCatalog);
+  });
+
+  document.querySelectorAll('[data-reset-filters]').forEach((btn) => {
+    btn.addEventListener('click', resetFilters);
+  });
+
+  if (els.heroDetailFeatured) {
+    els.heroDetailFeatured.addEventListener('click', () => openDetail('chibi-shooter'));
+  }
+
+  // Delegated clicks for cards and modal triggers
+  document.addEventListener('click', (e) => {
+    const closeTrigger = e.target.closest('[data-close-modal]');
+    if (closeTrigger) {
+      closeModal(closeTrigger.dataset.closeModal);
+      return;
+    }
+
+    const playBtn = e.target.closest('[data-play-id]');
+    if (playBtn) {
+      openPlayer(playBtn.dataset.playId);
+      return;
+    }
+
+    const playFromDetail = e.target.closest('[data-play-from-detail]');
+    if (playFromDetail) {
+      const id = playFromDetail.dataset.playFromDetail;
+      closeModal('detail-modal');
+      openPlayer(id);
+      return;
+    }
+
+    const detailBtn = e.target.closest('[data-detail-id]');
+    if (detailBtn) {
+      openDetail(detailBtn.dataset.detailId);
+      return;
+    }
+
+    const delBtn = e.target.closest('[data-delete-game]');
+    if (delBtn) {
+      deleteUploadedGame(delBtn.dataset.deleteGame);
+    }
+  });
+
+  // Player controls
+  els.playerReload.addEventListener('click', () => {
+    const src = els.gameIframe.src;
+    if (src && src !== 'about:blank') {
+      els.gameIframe.src = src;
+    }
+  });
+
+  els.playerTheater.addEventListener('click', () => {
+    const active = els.playerDialog.classList.toggle('is-theater');
+    els.playerTheater.setAttribute('aria-pressed', String(active));
+  });
+
+  els.playerFullscreen.addEventListener('click', () => {
+    if (document.fullscreenElement) {
+      document.exitFullscreen().catch(() => {});
+    } else if (els.playerStage.requestFullscreen) {
+      els.playerStage.requestFullscreen().catch(() => {});
+    }
+  });
+
+  // Keyboard Escape handling
+  document.addEventListener('keydown', (e) => {
+    if (e.key !== 'Escape') return;
+    if (!els.mobileDrawer.hidden) {
+      closeMobileDrawer();
+      return;
+    }
+    if (state.activeModalId) {
+      closeModal(state.activeModalId);
+    }
+  });
+
+  syncThemeUI();
+  fetchCatalog();
+})();
