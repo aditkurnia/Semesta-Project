@@ -400,17 +400,18 @@ html[data-theme="dark"] .icon-moon {
   opacity: 0.9;
 }
 
-/* Spotlight Hero (Asymmetric 2-column composition) */
+/* Spotlight Hero */
 .spotlight {
-  padding-block: 40px 44px;
+  padding-block: 44px 40px;
   border-bottom: 1px solid var(--border);
 }
 
 .spotlight-grid {
-  display: grid;
-  grid-template-columns: minmax(0, 1.15fr) minmax(0, 0.95fr);
-  gap: 36px;
-  align-items: start;
+  display: block;
+}
+
+.spotlight-copy {
+  max-width: 720px;
 }
 
 .spotlight-copy h1 {
@@ -468,65 +469,6 @@ html[data-theme="dark"] .icon-moon {
   border-color: var(--ink);
 }
 
-/* Hero Featured Card */
-.hero-feature {
-  background-color: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-md);
-  overflow: hidden;
-}
-
-.hero-feature-media {
-  position: relative;
-  aspect-ratio: 16 / 9;
-  background-color: var(--surface-alt);
-  overflow: hidden;
-}
-
-.hero-feature-media img {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-}
-
-.hero-feature-body {
-  padding: 20px;
-}
-
-.hero-feature-meta {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin-bottom: 8px;
-  font-size: 12px;
-  font-weight: 700;
-  color: var(--ink-muted);
-}
-
-.meta-code {
-  color: var(--accent);
-}
-
-.hero-feature-body h2 {
-  margin: 0 0 8px;
-  font-family: var(--font-display);
-  font-size: 24px;
-  font-weight: 700;
-  line-height: 1.2;
-}
-
-.hero-feature-body p {
-  margin: 0 0 18px;
-  font-size: 14px;
-  color: var(--ink-muted);
-}
-
-.hero-feature-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 10px;
-}
-
 /* Status Tags (Functional state indicators only) */
 .status-tag {
   display: inline-flex;
@@ -538,7 +480,6 @@ html[data-theme="dark"] .icon-moon {
   line-height: 1.2;
 }
 
-.hero-feature-media .status-tag,
 .game-cover .status-tag {
   position: absolute;
   top: 12px;
@@ -1233,11 +1174,6 @@ html[data-theme="dark"] .icon-moon {
 
 /* Responsive Breakpoints */
 @media (max-width: 960px) {
-  .spotlight-grid {
-    grid-template-columns: 1fr;
-    gap: 24px;
-  }
-
   .primary-nav {
     display: none;
   }

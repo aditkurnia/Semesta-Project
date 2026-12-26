@@ -53,8 +53,6 @@
     playerTheater: document.getElementById('player-theater'),
     playerFullscreen: document.getElementById('player-fullscreen'),
     playerNewtab: document.getElementById('player-newtab'),
-
-    heroDetailFeatured: document.getElementById('hero-detail-featured'),
   };
 
   function escapeHtml(str) {
@@ -527,10 +525,6 @@
     btn.addEventListener('click', resetFilters);
   });
 
-  if (els.heroDetailFeatured) {
-    els.heroDetailFeatured.addEventListener('click', () => openDetail('chibi-shooter'));
-  }
-
   // Delegated clicks for cards and modal triggers
   document.addEventListener('click', (e) => {
     const closeTrigger = e.target.closest('[data-close-modal]');
@@ -578,22 +572,41 @@
     els.playerTheater.setAttribute('aria-pressed', String(active));
   });
 
+  let _allowExitFullscreen = false;
+
   els.playerFullscreen.addEventListener('click', () => {
-    if (document.fullscreenElement) {
-      document.exitFullscreen().catch(() => {});
-    } else if (els.playerStage.requestFullscreen) {
-      els.playerStage.requestFullscreen().catch(() => {});
+    if (!document.fullscreenElement && els.playerStage.requestFullscreen) {
+      els.playerStage.requestFullscreen().then(() => {
+        if (navigator.keyboard && navigator.keyboard.lock) {
+          navigator.keyboard.lock(['Escape']).catch(() => {});
+        }
+      }).catch(() => {});
     }
   });
 
-  // Keyboard Escape handling
+  // Only exit fullscreen when triggered by the in-game Main Menu "KELUAR" button
+  window.addEventListener('message', (e) => {
+    if (e.data && e.data.type === 'chibi-shooter-exit') {
+      _allowExitFullscreen = true;
+      if (navigator.keyboard && navigator.keyboard.unlock) {
+        try { navigator.keyboard.unlock(); } catch {}
+      }
+      if (document.fullscreenElement) {
+        document.exitFullscreen().catch(() => {});
+      }
+      closeModal('player-modal');
+      setTimeout(() => { _allowExitFullscreen = false; }, 400);
+    }
+  });
+
+  // Keyboard Escape handling (never close active game player modal via Escape)
   document.addEventListener('keydown', (e) => {
     if (e.key !== 'Escape') return;
     if (!els.mobileDrawer.hidden) {
       closeMobileDrawer();
       return;
     }
-    if (state.activeModalId) {
+    if (state.activeModalId && state.activeModalId !== 'player-modal') {
       closeModal(state.activeModalId);
     }
   });
