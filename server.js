@@ -1,4 +1,7 @@
 const express = require('express');
+const http = require('http');
+const os = require('os');
+const { WebSocketServer } = require('ws');
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
@@ -288,6 +291,224 @@ app.use((err, _req, res, _next) => {
   return res.status(500).json({ error: 'Terjadi kesalahan pada server.' });
 });
 
-app.listen(PORT, () => {
-  console.log(`Semesta Store berjalan di http://localhost:${PORT}`);
+const server = http.createServer(app);
+const wss = new WebSocketServer({ server, path: '/ws/lan' });
+
+// In-memory LAN Room Manager for Chibi Shooter (Desktop + Mobile cross-play over WiFi/LAN)
+const lanRooms = new Map();
+let nextClientNum = 1;
+
+function getLanIPs() {
+  const ips = [];
+  const ifaces = os.networkInterfaces();
+  for (const list of Object.values(ifaces)) {
+    for (const net of list || []) {
+      if (net.family === 'IPv4' && !net.internal) ips.push(net.address);
+    }
+  }
+  return ips;
+}
+
+function serializeRoom(room) {
+  return {
+    code: room.code,
+    hostId: room.hostId,
+    mapId: room.mapId,
+    fillBots: room.fillBots,
+    inMatch: room.inMatch,
+    players: Array.from(room.players.values()).map((p) => ({
+      id: p.id,
+      name: p.name,
+      team: p.team,
+      charId: p.charId,
+      skinId: p.skinId,
+      device: p.device,
+    })),
+  };
+}
+
+function broadcastRoom(room, payload, excludeId = null) {
+  const msg = JSON.stringify(payload);
+  for (const p of room.players.values()) {
+    if (p.id !== excludeId && p.ws && p.ws.readyState === 1) {
+      p.ws.send(msg);
+    }
+  }
+}
+
+function broadcastRoomList(ws) {
+  const list = Array.from(lanRooms.values())
+    .filter((r) => !r.inMatch)
+    .map((r) => ({
+      code: r.code,
+      count: r.players.size,
+      mapId: r.mapId,
+      fillBots: r.fillBots,
+    }));
+  if (ws && ws.readyState === 1) {
+    ws.send(JSON.stringify({ type: 'room_list', rooms: list }));
+  }
+}
+
+function leaveCurrentRoom(client) {
+  if (!client.roomCode) return;
+  const room = lanRooms.get(client.roomCode);
+  client.roomCode = null;
+  if (!room) return;
+  room.players.delete(client.id);
+  if (room.players.size === 0) {
+    lanRooms.delete(room.code);
+    return;
+  }
+  if (room.players.size < 2) {
+    room.inMatch = false;
+  }
+  if (room.hostId === client.id) {
+    room.hostId = Array.from(room.players.keys())[0];
+  }
+  broadcastRoom(room, { type: 'room_state', room: serializeRoom(room) });
+}
+
+wss.on('connection', (ws) => {
+  const client = {
+    id: `p${nextClientNum++}`,
+    ws,
+    roomCode: null,
+  };
+  ws.send(JSON.stringify({ type: 'welcome', id: client.id, lanIps: getLanIPs() }));
+  broadcastRoomList(ws);
+
+  ws.on('message', (raw) => {
+    let data;
+    try {
+      data = JSON.parse(String(raw));
+    } catch {
+      return;
+    }
+    const type = data.type;
+    if (type === 'ping') {
+      ws.send(JSON.stringify({ type: 'pong', ts: data.ts }));
+      return;
+    }
+    if (type === 'list_rooms') {
+      broadcastRoomList(ws);
+      return;
+    }
+    if (type === 'create_room' || type === 'join_room') {
+      leaveCurrentRoom(client);
+      const code = String(data.code || 'LAN1').toUpperCase().replace(/[^A-Z0-9_-]/g, '').slice(0, 12) || 'LAN1';
+      let room = lanRooms.get(code);
+      if (!room) {
+        room = {
+          code,
+          hostId: client.id,
+          mapId: Number(data.mapId) || 0,
+          fillBots: Boolean(data.fillBots),
+          inMatch: false,
+          players: new Map(),
+        };
+        lanRooms.set(code, room);
+      }
+      if (room.players.size >= 8) {
+        ws.send(JSON.stringify({ type: 'error', message: 'Room sudah penuh (maks 8 pemain).' }));
+        return;
+      }
+      let blueCnt = 0;
+      let redCnt = 0;
+      for (const p of room.players.values()) {
+        if (p.team === 0) blueCnt++;
+        else redCnt++;
+      }
+      const autoTeam = blueCnt <= redCnt ? 0 : 1;
+      room.players.set(client.id, {
+        id: client.id,
+        ws,
+        name: String(data.name || `Pemain-${client.id}`).slice(0, 18),
+        team: autoTeam,
+        charId: String(data.charId || 'shiroko'),
+        skinId: String(data.skinId || 'original'),
+        device: String(data.device || 'PC'),
+      });
+      client.roomCode = code;
+      broadcastRoom(room, { type: 'room_state', room: serializeRoom(room) });
+      return;
+    }
+    if (type === 'leave_room') {
+      leaveCurrentRoom(client);
+      broadcastRoomList(ws);
+      return;
+    }
+
+    const room = client.roomCode ? lanRooms.get(client.roomCode) : null;
+    if (!room) return;
+    const me = room.players.get(client.id);
+    if (!me) return;
+
+    if (type === 'set_team') {
+      me.team = Number(data.team) === 1 ? 1 : 0;
+      broadcastRoom(room, { type: 'room_state', room: serializeRoom(room) });
+    } else if (type === 'set_loadout') {
+      if (data.charId) me.charId = String(data.charId);
+      if (data.skinId) me.skinId = String(data.skinId);
+      if (data.name) me.name = String(data.name).slice(0, 18);
+      broadcastRoom(room, { type: 'room_state', room: serializeRoom(room) });
+    } else if (type === 'set_room_options' && room.hostId === client.id) {
+      if (data.mapId !== undefined) room.mapId = Number(data.mapId) || 0;
+      if (data.fillBots !== undefined) room.fillBots = Boolean(data.fillBots);
+      broadcastRoom(room, { type: 'room_state', room: serializeRoom(room) });
+    } else if (type === 'start_match' && room.hostId === client.id) {
+      const playersArr = Array.from(room.players.values());
+      const blueCnt = playersArr.filter((p) => p.team === 0).length;
+      const redCnt = playersArr.filter((p) => p.team === 1).length;
+      if (playersArr.length < 2) {
+        ws.send(JSON.stringify({ type: 'error', message: 'Minimal 2 pemain untuk memulai LAN Match!' }));
+        return;
+      }
+      if (!room.fillBots && (blueCnt < 1 || redCnt < 1)) {
+        ws.send(JSON.stringify({ type: 'error', message: 'Mode tanpa Bot butuh minimal 1 pemain di Tim Biru & 1 di Tim Merah!' }));
+        return;
+      }
+      room.inMatch = true;
+      broadcastRoom(room, {
+        type: 'match_start',
+        room: serializeRoom(room),
+        seed: Math.floor(Math.random() * 100000),
+      });
+    } else if (type === 'match_ended') {
+      room.inMatch = false;
+      broadcastRoom(room, { type: 'room_state', room: serializeRoom(room) });
+    } else if (type === 'chat') {
+      const txt = String(data.text || '').trim().slice(0, 90);
+      if (txt) {
+        broadcastRoom(room, {
+          type: 'chat',
+          from: client.id,
+          name: me.name,
+          team: me.team,
+          text: txt,
+        });
+      }
+    } else if (
+      type === 'state' ||
+      type === 'shoot' ||
+      type === 'damage' ||
+      type === 'player_died' ||
+      type === 'round_sync'
+    ) {
+      data.from = client.id;
+      broadcastRoom(room, data, client.id);
+    }
+  });
+
+  ws.on('close', () => {
+    leaveCurrentRoom(client);
+  });
+});
+
+server.listen(PORT, '0.0.0.0', () => {
+  const ips = getLanIPs();
+  console.log(`Semesta Store + LAN Server berjalan di http://localhost:${PORT}`);
+  if (ips.length > 0) {
+    console.log(`Akses LAN (HP & PC di WiFi sama): http://${ips[0]}:${PORT}`);
+  }
 });
