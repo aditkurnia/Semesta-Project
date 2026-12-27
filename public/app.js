@@ -446,7 +446,10 @@
     state.error = null;
     render();
     try {
-      const res = await fetch('/api/catalog', { cache: 'no-store' });
+      let res = await fetch('/api/catalog', { cache: 'no-store' }).catch(() => null);
+      if (!res || !res.ok) {
+        res = await fetch('./catalog.json', { cache: 'no-store' });
+      }
       if (!res.ok) {
         throw new Error(`Server merespons dengan status ${res.status}.`);
       }
