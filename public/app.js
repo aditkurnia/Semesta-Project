@@ -74,7 +74,9 @@
   function syncThemeUI() {
     const theme = document.documentElement.getAttribute('data-theme') === 'dark' ? 'dark' : 'light';
     els.themeToggle.setAttribute('aria-pressed', String(theme === 'dark'));
-    els.themeLabel.textContent = theme === 'dark' ? 'Terang' : 'Gelap';
+    if (els.themeLabel) {
+      els.themeLabel.textContent = theme === 'dark' ? 'Terang' : 'Gelap';
+    }
   }
 
   function toggleTheme() {
@@ -578,8 +580,12 @@
   let _allowExitFullscreen = false;
 
   els.playerFullscreen.addEventListener('click', () => {
-    if (!document.fullscreenElement && els.playerStage.requestFullscreen) {
-      els.playerStage.requestFullscreen().then(() => {
+    const reqFs = els.playerStage.requestFullscreen || els.playerStage.webkitRequestFullscreen;
+    if (!document.fullscreenElement && reqFs) {
+      Promise.resolve(reqFs.call(els.playerStage)).then(() => {
+        if (screen.orientation && screen.orientation.lock) {
+          screen.orientation.lock('landscape').catch(() => {});
+        }
         if (navigator.keyboard && navigator.keyboard.lock) {
           navigator.keyboard.lock(['Escape']).catch(() => {});
         }
@@ -593,6 +599,9 @@
       _allowExitFullscreen = true;
       if (navigator.keyboard && navigator.keyboard.unlock) {
         try { navigator.keyboard.unlock(); } catch {}
+      }
+      if (screen.orientation && screen.orientation.unlock) {
+        try { screen.orientation.unlock(); } catch {}
       }
       if (document.fullscreenElement) {
         document.exitFullscreen().catch(() => {});
