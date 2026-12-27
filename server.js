@@ -447,6 +447,9 @@ wss.on('connection', (ws) => {
     if (type === 'set_team') {
       me.team = Number(data.team) === 1 ? 1 : 0;
       broadcastRoom(room, { type: 'room_state', room: serializeRoom(room) });
+    } else if (type === 'set_ready') {
+      me.ready = Boolean(data.ready);
+      broadcastRoom(room, { type: 'room_state', room: serializeRoom(room) });
     } else if (type === 'set_loadout') {
       if (data.charId) me.charId = String(data.charId);
       if (data.skinId) me.skinId = String(data.skinId);
@@ -462,6 +465,11 @@ wss.on('connection', (ws) => {
       const redCnt = playersArr.filter((p) => p.team === 1).length;
       if (playersArr.length < 2) {
         ws.send(JSON.stringify({ type: 'error', message: 'Minimal 2 pemain untuk memulai LAN Match!' }));
+        return;
+      }
+      const unready = playersArr.some((p) => p.id !== room.hostId && !p.ready);
+      if (unready) {
+        ws.send(JSON.stringify({ type: 'error', message: 'Menunggu semua pemain menekan tombol SIAP!' }));
         return;
       }
       if (!room.fillBots && (blueCnt < 1 || redCnt < 1)) {
