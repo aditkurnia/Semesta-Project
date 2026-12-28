@@ -1,9 +1,9 @@
 {
-    "version":  "1.0.18",
-    "version_code":  19,
+    "version":  "1.0.20",
+    "version_code":  21,
     "engine":  "4.8",
     "pck_url":  "https://semestaproject.web.id/updates/patch.pck",
     "apk_url":  "https://semestaproject.web.id/releases/ChibiShooter.apk",
-    "notes":  "Hotfix _prep_label di hud.gd yang tertangkap saat simulasi penuh 4v4; seluruh HUD, Minimap, Sniper Scope, MVP Summary, dan AI 4v4 terverifikasi bersih.",
+    "notes":  "Perbaikan pose menembak \u0026 membidik Hoshino (seluruh skin: shotgun kini terpegang rapi di dada/bahu dengan kedua tangan dan laras lurus mendatar, tidak lagi naik ke depan mata).",
     "mandatory":  false
 }
