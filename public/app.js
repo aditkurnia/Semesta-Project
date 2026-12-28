@@ -345,7 +345,9 @@
     const filteredAll = state.items.filter((item) => matchesQuery(item, q) && matchesPlatformFilter(item, state.filter));
     const browserGames = filteredAll.filter((item) => item.kind === 'browser-game');
     const apps = sortItems(
-      filteredAll.filter((item) => item.kind !== 'browser-game'),
+      filteredAll.filter(
+        (item) => item.kind !== 'browser-game' || (Array.isArray(item.downloads) && item.downloads.length > 0)
+      ),
       state.sort
     );
 
