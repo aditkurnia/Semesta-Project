@@ -590,9 +590,9 @@ html[data-theme="dark"] .icon-moon {
 .game-card-head {
   display: flex;
   justify-content: space-between;
-  align-items: baseline;
+  align-items: center;
   gap: 10px;
-  margin-bottom: 6px;
+  margin-bottom: 4px;
 }
 
 .game-card-title {
@@ -602,18 +602,35 @@ html[data-theme="dark"] .icon-moon {
   font-weight: 700;
 }
 
-.game-card-cat {
+.game-version-tag {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 4px;
+  background-color: var(--surface-alt);
+  color: var(--ink);
   font-size: 12px;
-  font-weight: 600;
-  color: var(--ink-muted);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
 
+.game-card-meta {
+  margin-bottom: 10px;
+  font-size: 13px;
+  color: var(--ink-muted);
+  font-variant-numeric: tabular-nums;
+}
+
 .game-card-summary {
-  margin: 0 0 18px;
+  margin: 0 0 14px;
   font-size: 14px;
   color: var(--ink-muted);
   flex: 1;
+}
+
+.game-platform-list {
+  margin-bottom: 16px;
 }
 
 .game-card-actions {
@@ -762,12 +779,45 @@ html[data-theme="dark"] .icon-moon {
 }
 
 .platform-chip {
-  padding: 3px 8px;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 9px;
   border-radius: 4px;
   background-color: var(--surface-alt);
   color: var(--ink-muted);
   font-size: 12px;
   font-weight: 600;
+  line-height: 1.2;
+}
+
+.os-icon {
+  flex-shrink: 0;
+  display: block;
+}
+
+.os-android {
+  color: #1F8A4C;
+}
+
+.os-windows {
+  color: #0078D4;
+}
+
+.os-linux {
+  color: var(--ink);
+}
+
+.os-web {
+  color: var(--ink-muted);
+}
+
+html[data-theme="dark"] .os-android {
+  color: #5CE092;
+}
+
+html[data-theme="dark"] .os-windows {
+  color: #5EB4F5;
 }
 
 .app-actions {

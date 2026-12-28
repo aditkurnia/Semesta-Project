@@ -180,6 +180,29 @@
     return `<span class="app-monogram" style="background-color:${escapeHtml(item.monogramHue)}" aria-hidden="true">${escapeHtml(item.monogram)}</span>`;
   }
 
+  function platformIconSvg(platform) {
+    const p = String(platform || '').toLowerCase();
+    if (p.includes('android')) {
+      return '<svg class="os-icon os-android" width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M17.523 15.341a.75.75 0 1 1 0-1.5.75.75 0 0 1 0 1.5zm-11.046 0a.75.75 0 1 1 0-1.5.75.75 0 0 1 0 1.5zm11.405-6.02 1.997-3.46a.416.416 0 0 0-.152-.567.416.416 0 0 0-.568.152l-2.022 3.503C15.59 8.244 13.853 7.85 12 7.85s-3.59.394-5.137 1.099L4.84 5.446a.416.416 0 0 0-.567-.152.416.416 0 0 0-.152.567l1.997 3.46C2.688 11.186.343 14.658 0 18.761h24c-.343-4.103-2.688-7.575-6.118-9.44z"/></svg>';
+    }
+    if (p.includes('windows')) {
+      return '<svg class="os-icon os-windows" width="13" height="13" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M0 3.449 9.75 2.1v9.451H0m10.949-9.602L24 0v11.4H10.949M0 12.6h9.75v9.451L0 20.699M10.949 12.6H24V24l-12.9-1.801"/></svg>';
+    }
+    if (p.includes('linux')) {
+      return '<svg class="os-icon os-linux" width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2c-2.21 0-3.5 1.85-3.5 4.2 0 1.45.35 2.65.1 3.7C7.6 12.05 6 14.2 6 16.9c0 1.75.7 3.1 1.7 3.85-.45.25-.95.45-1.2.8-.25.35-.1.95.55 1.1.95.2 2.4-.05 3.35-.55.5.2 1.05.3 1.6.3s1.1-.1 1.6-.3c.95.5 2.4.75 3.35.55.65-.15.8-.75.55-1.1-.25-.35-.75-.55-1.2-.8 1-.75 1.7-2.1 1.7-3.85 0-2.7-1.6-4.85-2.6-7-.25-1.05.1-2.25.1-3.7C15.5 3.85 14.21 2 12 2zm-1.4 3.6c.44 0 .8.42.8.95s-.36.95-.8.95-.8-.42-.8-.95.36-.95.8-.95zm2.8 0c.44 0 .8.42.8.95s-.36.95-.8.95-.8-.42-.8-.95.36-.95.8-.95zM12 8.2c.85 0 1.55.45 1.55.9s-.7.85-1.55.85-1.55-.4-1.55-.85.7-.9 1.55-.9zm0 3.3c1.9 0 3.35 2.1 3.35 5.1 0 2.1-1.3 3.75-3.35 3.75S8.65 18.7 8.65 16.6c0-3 1.45-5.1 3.35-5.1z"/></svg>';
+    }
+    if (p.includes('browser') || p.includes('web') || p.includes('html5')) {
+      return '<svg class="os-icon os-web" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><path d="M3 12h18M12 3a13 13 0 0 1 0 18M12 3a13 13 0 0 0 0 18"></path></svg>';
+    }
+    return '';
+  }
+
+  function renderPlatformChips(platforms) {
+    return (platforms || [])
+      .map((p) => `<span class="platform-chip">${platformIconSvg(p)}<span>${escapeHtml(p)}</span></span>`)
+      .join('');
+  }
+
   function renderGameCard(item) {
     const coverHtml = item.coverUrl
       ? `<img src="${escapeHtml(item.coverUrl)}" alt="Sampul game ${escapeHtml(item.name)}" width="480" height="270" loading="lazy">`
@@ -195,6 +218,21 @@
         ? `<a class="btn btn-primary btn-sm" href="${escapeHtml(item.externalUrl)}" target="_blank" rel="noopener noreferrer">Kunjungi Game</a>`
         : '';
 
+    const downloads = Array.isArray(item.downloads) ? item.downloads : [];
+    let downloadGameAction = '';
+    if (downloads.length === 1) {
+      const dl = downloads[0];
+      const extAttrs = dl.external ? 'target="_blank" rel="noopener noreferrer"' : `download="${escapeHtml(dl.filename || '')}"`;
+      const dlLabel = dl.label.toLowerCase().includes('apk') ? 'Unduh APK' : 'Unduh';
+      downloadGameAction = `<a class="btn btn-secondary btn-sm" href="${escapeHtml(dl.url)}" ${extAttrs}>${escapeHtml(dlLabel)}</a>`;
+    } else if (downloads.length > 1) {
+      downloadGameAction = `<button type="button" class="btn btn-secondary btn-sm" data-detail-id="${escapeHtml(item.id)}">Unduh (${downloads.length})</button>`;
+    }
+
+    const versionLabel = item.version ? `v${item.version}` : '';
+    const metaParts = [item.category, versionLabel].filter(Boolean);
+    if (item.sizeLabel) metaParts.push(item.sizeLabel);
+
     return `
       <article class="game-card">
         <div class="game-cover">
@@ -204,11 +242,14 @@
         <div class="game-card-body">
           <div class="game-card-head">
             <h3 class="game-card-title">${escapeHtml(item.name)}</h3>
-            <span class="game-card-cat">${escapeHtml(item.category)}</span>
+            ${versionLabel ? `<span class="game-version-tag">${escapeHtml(versionLabel)}</span>` : ''}
           </div>
+          <div class="game-card-meta">${escapeHtml(metaParts.join(' · '))}</div>
           <p class="game-card-summary">${escapeHtml(item.summary)}</p>
+          <div class="platform-list game-platform-list">${renderPlatformChips(item.platforms)}</div>
           <div class="game-card-actions">
             ${primaryGameAction}
+            ${downloadGameAction}
             <button type="button" class="btn btn-ghost btn-sm" data-detail-id="${escapeHtml(item.id)}">Detail</button>
             ${deleteBtn}
           </div>
@@ -240,9 +281,7 @@
         ? `<button type="button" class="btn btn-ghost btn-sm" data-detail-id="${escapeHtml(item.id)}">Detail</button>`
         : '';
 
-    const platformsHtml = (item.platforms || [])
-      .map((p) => `<span class="platform-chip">${escapeHtml(p)}</span>`)
-      .join('');
+    const platformsHtml = renderPlatformChips(item.platforms);
 
     return `
       <article class="app-card">
@@ -387,7 +426,7 @@
       <dl class="detail-meta-grid">
         <div class="detail-meta-item">
           <dt>Platform</dt>
-          <dd>${escapeHtml((item.platforms || []).join(', '))}</dd>
+          <dd class="platform-list">${renderPlatformChips(item.platforms)}</dd>
         </div>
         <div class="detail-meta-item">
           <dt>Versi</dt>
